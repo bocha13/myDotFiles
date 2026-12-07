@@ -2,7 +2,6 @@ add_newline = true
 command_timeout = 200
 format = "[$directory$git_branch$git_status]($style)$character"
 
-
 [character]
 error_symbol = "[✗](bold green)"
 success_symbol = "[❯](bold green)"
