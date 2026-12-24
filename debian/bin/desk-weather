@@ -1,0 +1,155 @@
+#!/bin/sh
+# Weather for the bar, in the same shape as Omarchy's weather scripts.
+# omarchy-weather-location -> desk-weather set|clear
+# omarchy-weather-icon     -> the glyph in the bar line
+# omarchy-weather-status   -> desk-weather status
+#
+# Location is ~/.local/state/desk/weather.json: {"name":"Malaga","unit":"c"}.
+# No file means wttr.in detects the city from this machine's address.
+# unit is c or f. Missing unit follows the place wttr.in reports.
+set -eu
+
+loc_file="${XDG_STATE_HOME:-$HOME/.local/state}/desk/weather.json"
+
+location_name() {
+  if [ -f "$loc_file" ]; then
+    jq -r '.name // empty' "$loc_file" 2>/dev/null || true
+  fi
+}
+
+unit_pref() {
+  if [ -f "$loc_file" ]; then
+    jq -r '.unit // empty' "$loc_file" 2>/dev/null || true
+  fi
+}
+
+uri() {
+  jq -rn --arg s "$1" '$s | @uri'
+}
+
+fetch() {
+  place=$(location_name || true)
+  query=""
+  if [ -n "$place" ]; then
+    query=$(uri "$place")
+  fi
+  curl -fsS --max-time 4 -A "desk-weather" "https://wttr.in/${query}?format=j1"
+}
+
+icon_for() {
+  code=$1
+  night=$2
+  # Night glyph first, day glyph second. Same map as omarchy-weather-icon.
+  case "$code" in
+    113) day=$(printf '\uE30D'); night_icon=$(printf '\uE32B') ;;
+    116) day=$(printf '\uE302'); night_icon=$(printf '\uE32E') ;;
+    119|122) day=$(printf '\uE33D'); night_icon=$day ;;
+    143|248|260) day=$(printf '\uE313'); night_icon=$day ;;
+    176|263|353) day=$(printf '\uE308'); night_icon=$(printf '\uE333') ;;
+    179|227|230|323|326|368) day=$(printf '\uE30A'); night_icon=$(printf '\uE327') ;;
+    182|185|281|284|311|314|317|320|350|362|365|374|377) day=$(printf '\uE3AD'); night_icon=$day ;;
+    200|386|389|392|395) day=$(printf '\uE31D'); night_icon=$day ;;
+    266|293|296|299|302|305|308|356|359) day=$(printf '\uE318'); night_icon=$day ;;
+    329|332|335|338|371) day=$(printf '\uE31A'); night_icon=$day ;;
+    *) day=$(printf '\uE33D'); night_icon=$day ;;
+  esac
+  if [ "$night" = "true" ]; then
+    printf '%s' "$night_icon"
+  else
+    printf '%s' "$day"
+  fi
+}
+
+is_night() {
+  sunrise=$1
+  sunset=$2
+  now=$(date +%s)
+  sunrise_epoch=$(date -d "today $sunrise" +%s 2>/dev/null || echo 0)
+  sunset_epoch=$(date -d "today $sunset" +%s 2>/dev/null || echo 0)
+  if [ "$sunrise_epoch" -gt 0 ] && [ "$sunset_epoch" -gt 0 ] && { [ "$now" -lt "$sunrise_epoch" ] || [ "$now" -ge "$sunset_epoch" ]; }; then
+    echo true
+  else
+    echo false
+  fi
+}
+
+report() {
+  data=$(fetch) || return 1
+  printf '%s' "$data" | jq -er '
+    .current_condition[0] as $c
+    | .weather[0].astronomy[0] as $a
+    | .nearest_area[0] as $area
+    | [
+        ($c.weatherCode // empty),
+        ($c.temp_C // empty),
+        ($c.temp_F // empty),
+        ($c.windspeedKmph // empty),
+        ($c.windspeedMiles // empty),
+        ($a.sunrise // empty),
+        ($a.sunset // empty),
+        ($area.areaName[0].value // empty)
+      ]
+    | select(.[0] != "" and .[1] != "")
+    | @tsv
+  '
+}
+
+bar() {
+  line=$(report) || exit 0
+  IFS=$(printf '\t') read -r code temp_c temp_f wind_k wind_m sunrise sunset place <<EOF
+$line
+EOF
+  night=$(is_night "$sunrise" "$sunset")
+  icon=$(icon_for "$code" "$night")
+  unit=$(unit_pref || true)
+  if [ "$unit" = "f" ]; then
+    printf '%s %s°F\n' "$icon" "$temp_f"
+  elif [ "$unit" = "c" ]; then
+    printf '%s %s°C\n' "$icon" "$temp_c"
+  else
+    printf '%s %s°\n' "$icon" "$temp_c"
+  fi
+}
+
+status() {
+  line=$(report) || {
+    echo "Weather unavailable"
+    exit 1
+  }
+  IFS=$(printf '\t') read -r code temp_c temp_f wind_k wind_m sunrise sunset place <<EOF
+$line
+EOF
+  stored=$(location_name || true)
+  [ -n "$stored" ] && place=$stored
+  unit=$(unit_pref || true)
+  if [ "$unit" = "f" ]; then
+    printf '%s, %s°F, %s mph\n' "$place" "$temp_f" "$wind_m"
+  else
+    printf '%s, %s°C, %s km/h\n' "$place" "$temp_c" "$wind_k"
+  fi
+}
+
+cmd=${1:-bar}
+case "$cmd" in
+  bar) bar ;;
+  status) status ;;
+  set)
+    [ -n "${2:-}" ] || { echo "usage: desk-weather set <place> [c|f]" >&2; exit 1; }
+    mkdir -p "$(dirname "$loc_file")"
+    unit=${3:-}
+    if [ -n "$unit" ]; then
+      jq -n --arg name "$2" --arg unit "$unit" '{name:$name, unit:$unit}' > "$loc_file"
+    else
+      jq -n --arg name "$2" '{name:$name}' > "$loc_file"
+    fi
+    bar
+    ;;
+  clear)
+    rm -f "$loc_file"
+    bar
+    ;;
+  *)
+    echo "usage: desk-weather [bar|status|set <place> [c|f]|clear]" >&2
+    exit 1
+    ;;
+esac

@@ -1,0 +1,52 @@
+# Destination: ~/.config/ghostty/config
+# Personal keybinds from ~/.config/ghostty/config, with the material-gruvbox
+# palette inlined so it does not depend on Omarchy's generated theme file.
+
+auto-update = check
+cursor-style = block
+cursor-style-blink = false
+window-padding-x = 0,0
+window-padding-y = 0,0
+window-padding-balance = true
+window-decoration = false
+adjust-cell-height = -1
+adjust-cell-width = -1
+font-family = JetBrainsMono Nerd Font
+font-feature = -calt
+font-feature = -liga
+font-feature = -dlig
+mouse-scroll-multiplier = 0.5
+
+background = #1d2021
+foreground = #d4be98
+cursor-color = #bdae93
+selection-background = #d65d0e
+selection-foreground = #ebdbb2
+palette = 0=#191b1c
+palette = 1=#ea6962
+palette = 2=#a9b665
+palette = 3=#d8a657
+palette = 4=#7daea3
+palette = 5=#d3869b
+palette = 6=#89b482
+palette = 7=#d4be98
+palette = 8=#3c3836
+palette = 9=#ea6962
+palette = 10=#a9b665
+palette = 11=#d8a657
+palette = 12=#7daea3
+palette = 13=#d3869b
+palette = 14=#89b482
+palette = 15=#d4be98
+
+keybind = ctrl+a>v=new_split:right
+keybind = ctrl+a>s=new_split:down
+keybind = ctrl+a>l=goto_split:right
+keybind = ctrl+a>h=goto_split:left
+keybind = ctrl+a>j=goto_split:bottom
+keybind = ctrl+a>k=goto_split:top
+keybind = ctrl+shift+t=new_tab
+keybind = ctrl+a>b=previous_tab
+keybind = ctrl+a>n=next_tab
+keybind = shift+enter=csi:13;2u
+keybind = alt+shift+enter=csi:13;4u

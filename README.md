@@ -24,6 +24,9 @@ This repository contains my personal dotfiles and configuration setups for vario
 
 ### 🖥️ **Window Managers & Desktop Environment**
 
+#### **Debian Hyprland** (`debian/`)
+Hyprland session prepared for Debian 14, including a Quickshell bar, lock, and the scripts Omarchy's shell calls. See `debian/README.md`.
+
 #### **Hyprland** (Wayland Compositor)
 Modern tiling compositor with beautiful animations and extensive customization options.
 - **Hyprland**: Main compositor configuration with optimized performance settings
@@ -94,6 +97,7 @@ Enhanced shell configuration for improved productivity and user experience.
 ```
 myDotFiles/
 ├── alacritty/          # Alacritty terminal configuration
+├── debian/             # Hyprland session for Debian 14 (no Omarchy)
 ├── ghostty/            # Ghostty terminal configuration  
 ├── hyprland/           # Complete Hyprland ecosystem setup
 │   ├── hypr/           # Hyprland compositor settings

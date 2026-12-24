@@ -1,0 +1,390 @@
+#!/bin/sh
+# Recreations of the Omarchy commands the keybinds and shell call.
+# omarchy-launch-shell        -> desk shell
+# omarchy-system-lock         -> desk lock          (qs ipc, Quickshell PAM lock)
+# omarchy-menu / launcher     -> desk launcher
+# omarchy power menu          -> desk powermenu
+# omarchy-clipboard           -> desk clipboard
+# omarchy-audio-output-volume -> desk volume
+# omarchy-brightness-display  -> desk brightness
+# omarchy-capture-screenshot  -> desk screenshot
+# Installed to ~/.local/bin/desk
+set -eu
+
+try_ipc() {
+  command -v qs >/dev/null 2>&1 || return 1
+  qs ipc call desk "$@"
+}
+
+start_shell() {
+  if ! command -v qs >/dev/null 2>&1; then
+    notify "Quickshell is not installed" "Run debian/scripts/install-quickshell.sh"
+    exit 1
+  fi
+  exec qs -n
+}
+
+notify() {
+  command -v notify-send >/dev/null 2>&1 && notify-send "$1" "${2:-}" || true
+}
+
+wallpaper() {
+  echo "${XDG_DATA_HOME:-$HOME/.local/share}/backgrounds/1-grubox.jpg"
+}
+
+need() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    notify "Missing $1" "See debian/README.md"
+    exit 1
+  fi
+}
+
+terminal() {
+  if command -v ghostty >/dev/null 2>&1; then
+    exec ghostty "$@"
+  elif command -v foot >/dev/null 2>&1; then
+    exec foot "$@"
+  elif command -v kitty >/dev/null 2>&1; then
+    exec kitty "$@"
+  elif command -v alacritty >/dev/null 2>&1; then
+    # alacritty takes the command after -e as well
+    exec alacritty "$@"
+  fi
+  notify "No terminal" "Install ghostty, foot, or kitty"
+  exit 1
+}
+
+browser() {
+  private=0
+  if [ "${1:-}" = "private" ]; then
+    private=1
+  fi
+  if command -v brave >/dev/null 2>&1; then
+    if [ "$private" -eq 1 ]; then exec brave --incognito; fi
+    exec brave
+  fi
+  if command -v google-chrome >/dev/null 2>&1; then
+    if [ "$private" -eq 1 ]; then exec google-chrome --incognito; fi
+    exec google-chrome
+  fi
+  if command -v firefox >/dev/null 2>&1; then
+    if [ "$private" -eq 1 ]; then exec firefox --private-window; fi
+    exec firefox
+  fi
+  notify "No browser" "Install brave, chrome, or firefox"
+  exit 1
+}
+
+files() {
+  if command -v nautilus >/dev/null 2>&1; then exec nautilus; fi
+  if command -v thunar >/dev/null 2>&1; then exec thunar; fi
+  notify "No file manager" "Install nautilus or thunar"
+  exit 1
+}
+
+calc() {
+  if command -v gnome-calculator >/dev/null 2>&1; then exec gnome-calculator; fi
+  if command -v qalculate-gtk >/dev/null 2>&1; then exec qalculate-gtk; fi
+  notify "No calculator" "Install gnome-calculator"
+  exit 1
+}
+
+lock() {
+  if try_ipc lock; then
+    return
+  fi
+  notify "Shell is not running" "desk shell"
+  exit 1
+}
+
+paper() {
+  need hyprpaper
+  wall="$(wallpaper)"
+  cfg="${XDG_RUNTIME_DIR:-/tmp}/hyprpaper-desk.conf"
+  if [ ! -f "$wall" ]; then
+    notify "No wallpaper" "$wall"
+    exit 1
+  fi
+  printf 'preload = %s\nwallpaper = ,%s\nsplash = false\n' "$wall" "$wall" > "$cfg"
+  exec hyprpaper --config "$cfg"
+}
+
+polkit() {
+  for agent in \
+    /usr/lib/hyprpolkitagent/hyprpolkitagent \
+    /usr/libexec/hyprpolkitagent \
+    /usr/lib/polkit-kde-authentication-agent-1 \
+    /usr/libexec/polkit-kde-authentication-agent-1
+  do
+    if [ -x "$agent" ]; then
+      exec "$agent"
+    fi
+  done
+  notify "No polkit agent" "Install hyprpolkitagent or polkit-kde-agent-1"
+  exit 0
+}
+
+cliphist_watch() {
+  command -v wl-paste >/dev/null 2>&1 || exit 0
+  command -v cliphist >/dev/null 2>&1 || exit 0
+  wl-paste --type text --watch cliphist store &
+  wl-paste --type image --watch cliphist store &
+  wait
+}
+
+clipboard() {
+  if try_ipc clipboard; then
+    return
+  fi
+  notify "Shell is not running" "desk shell"
+  exit 1
+}
+
+screenshot() {
+  need grim
+  need wl-copy
+  dir="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
+  mkdir -p "$dir"
+  file="$dir/$(date +%Y-%m-%d_%H-%M-%S).png"
+  if [ "${1:-region}" = "full" ]; then
+    grim - > "$file"
+  else
+    need slurp
+    grim -g "$(slurp)" - > "$file" || exit 0
+  fi
+  wl-copy < "$file"
+  notify "Screenshot" "$file"
+}
+
+record() {
+  need wf-recorder
+  pidfile="${XDG_RUNTIME_DIR:-/tmp}/desk-record.pid"
+  if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+    kill -INT "$(cat "$pidfile")" 2>/dev/null || true
+    rm -f "$pidfile"
+    notify "Recording" "Stopped"
+    exit 0
+  fi
+  need slurp
+  dir="${XDG_VIDEOS_DIR:-$HOME/Videos}/Recordings"
+  mkdir -p "$dir"
+  file="$dir/$(date +%Y-%m-%d_%H-%M-%S).mp4"
+  geom="$(slurp)" || exit 0
+  wf-recorder -g "$geom" -f "$file" &
+  echo $! > "$pidfile"
+  notify "Recording" "$file"
+}
+
+ocr() {
+  need grim
+  need slurp
+  need tesseract
+  need wl-copy
+  text="$(grim -g "$(slurp)" - | tesseract stdin stdout 2>/dev/null)" || exit 0
+  printf '%s' "$text" | wl-copy
+  notify "OCR" "Copied to clipboard"
+}
+
+color() {
+  need hyprpicker
+  pkill hyprpicker 2>/dev/null || true
+  exec hyprpicker -a
+}
+
+volume() {
+  case "${1:-}" in
+    up) try_ipc volumeUp && return ;;
+    down) try_ipc volumeDown && return ;;
+    mute) try_ipc volumeMute && return ;;
+    up-precise) try_ipc volumeUpPrecise && return ;;
+    down-precise) try_ipc volumeDownPrecise && return ;;
+  esac
+  need wpctl
+  case "${1:-}" in
+    up) wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ ;;
+    down) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
+    mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+    up-precise) wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 1%+ ;;
+    down-precise) wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%- ;;
+    next-output)
+      wpctl status | awk '
+        /Sinks:/ {s=1; next}
+        /Sources:/ {s=0}
+        s && /\*/ {found=1; next}
+        s && found && /[0-9]+\./ {print $2; exit}
+      ' | while read -r id; do
+        wpctl set-default "$id"
+      done
+      ;;
+    *) exit 1 ;;
+  esac
+}
+
+mic_mute() {
+  need wpctl
+  wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+}
+
+brightness() {
+  case "${1:-}" in
+    up) try_ipc brightnessUp && return ;;
+    down) try_ipc brightnessDown && return ;;
+    up-precise) try_ipc brightnessUpPrecise && return ;;
+    down-precise) try_ipc brightnessDownPrecise && return ;;
+  esac
+  need brightnessctl
+  case "${1:-}" in
+    up) brightnessctl set 5%+ ;;
+    down) brightnessctl set 5%- ;;
+    up-precise) brightnessctl set 1%+ ;;
+    down-precise) brightnessctl set 1%- ;;
+  esac
+}
+
+media() {
+  need playerctl
+  case "${1:-}" in
+    play) playerctl play-pause ;;
+    next) playerctl next ;;
+    prev) playerctl previous ;;
+  esac
+}
+
+opacity() {
+  addr="$(hyprctl activewindow | awk '/^Window / {print $2}')"
+  [ -n "$addr" ] || exit 0
+  state="${XDG_RUNTIME_DIR:-/tmp}/desk-alpha-${addr}"
+  if [ -f "$state" ]; then
+    hyprctl setprop "address:$addr" alpha 1
+    hyprctl setprop "address:$addr" alphainactive 1
+    rm -f "$state"
+  else
+    hyprctl setprop "address:$addr" alpha 0.85 lock
+    hyprctl setprop "address:$addr" alphainactive 0.8 lock
+    : > "$state"
+  fi
+}
+
+gaps() {
+  current="$(hyprctl getoption general:gaps_out | awk '/^int:/ {print $2}')"
+  if [ "${current:-0}" = "0" ]; then
+    hyprctl keyword general:gaps_in 5
+    hyprctl keyword general:gaps_out 10
+    notify "Gaps" "On"
+  else
+    hyprctl keyword general:gaps_in 0
+    hyprctl keyword general:gaps_out 0
+    notify "Gaps" "Off"
+  fi
+}
+
+layout() {
+  current="$(hyprctl getoption general:layout | awk '/^str:/ {print $2}')"
+  if [ "${1:-}" = "back" ]; then
+    case "$current" in
+      dwindle) next=master ;;
+      scrolling) next=dwindle ;;
+      *) next=scrolling ;;
+    esac
+  else
+    case "$current" in
+      dwindle) next=scrolling ;;
+      scrolling) next=master ;;
+      *) next=dwindle ;;
+    esac
+  fi
+  hyprctl keyword general:layout "$next"
+  notify "Layout" "$next"
+}
+
+zoom() {
+  case "${1:-}" in
+    reset)
+      hyprctl keyword cursor:zoom_factor 1
+      ;;
+    in)
+      current="$(hyprctl getoption cursor:zoom_factor | awk '/float:/ {print $2}')"
+      next="$(awk -v c="${current:-1}" 'BEGIN { printf "%.0f", c + 1 }')"
+      hyprctl keyword cursor:zoom_factor "$next"
+      ;;
+  esac
+}
+
+pop() {
+  hyprctl dispatch setfloating
+  hyprctl dispatch centerwindow
+  hyprctl dispatch pin active
+}
+
+close_all() {
+  hyprctl clients | awk '/^Window / {print $2}' | while read -r addr; do
+    hyprctl dispatch closewindow "address:$addr"
+  done
+}
+
+shortcut() {
+  class="$(hyprctl activewindow | awk '/^class:/ {print $2}')"
+  case "$class" in
+    *ghostty*|*Ghostty*|Alacritty|kitty|foot*|org.codeberg.dnkl.foot*|wezterm*)
+      copy="CTRL SHIFT, C"; paste="CTRL SHIFT, V"; cut="CTRL SHIFT, X"; all="CTRL, A"
+      ;;
+    *)
+      copy="CTRL, C"; paste="CTRL, V"; cut="CTRL, X"; all="CTRL, A"
+      ;;
+  esac
+  case "${1:-}" in
+    copy) hyprctl dispatch sendshortcut "$copy" ;;
+    paste) hyprctl dispatch sendshortcut "$paste" ;;
+    cut) hyprctl dispatch sendshortcut "$cut" ;;
+    select-all) hyprctl dispatch sendshortcut "$all" ;;
+  esac
+}
+
+touchpad() {
+  current="$(hyprctl getoption device\[*touchpad*\]:enabled 2>/dev/null | awk '/^int:/ {print $2}')"
+  if [ "${current:-1}" = "0" ]; then
+    hyprctl keyword "device[*touchpad*]:enabled" true
+  else
+    hyprctl keyword "device[*touchpad*]:enabled" false
+  fi
+}
+
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  terminal) terminal "$@" ;;
+  browser) browser "$@" ;;
+  files) files ;;
+  editor) terminal -e nvim ;;
+  calc) calc ;;
+  shell) start_shell ;;
+  lock) lock ;;
+  paper) paper ;;
+  polkit) polkit ;;
+  cliphist) cliphist_watch ;;
+  clipboard) clipboard ;;
+  launcher) try_ipc launcher || { notify "Shell is not running" "desk shell"; exit 1; } ;;
+  powermenu) try_ipc powermenu || { notify "Shell is not running" "desk shell"; exit 1; } ;;
+  keybinds) terminal -e less "$HOME/.config/hypr/KEYBINDS.md" ;;
+  screenshot) screenshot "${1:-region}" ;;
+  record) record ;;
+  ocr) ocr ;;
+  color) color ;;
+  volume) volume "${1:-}" ;;
+  mic) mic_mute ;;
+  brightness) brightness "${1:-}" ;;
+  media) media "${1:-}" ;;
+  opacity) opacity ;;
+  gaps) gaps ;;
+  layout) layout "${1:-}" ;;
+  zoom) zoom "${1:-}" ;;
+  pop) pop ;;
+  close-all) close_all ;;
+  shortcut) shortcut "${1:-}" ;;
+  touchpad) touchpad ;;
+  *)
+    echo "usage: desk <command>" >&2
+    exit 1
+    ;;
+esac

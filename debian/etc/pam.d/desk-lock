@@ -1,0 +1,6 @@
+#%PAM-1.0
+# Session lock for the Debian Quickshell. Install to /etc/pam.d/desk-lock.
+auth       include      login
+account    include      login
+password   include      login
+session    include      login

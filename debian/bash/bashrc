@@ -1,0 +1,71 @@
+# Source from ~/.bashrc. Does not pull in Omarchy's bash rc.
+# Destination: not copied over ~/.bashrc. Add:
+#   source ~/myDotFiles/debian/bash/bashrc
+
+if [[ $- != *i* ]]; then
+  return
+fi
+
+alias ls='ls --color=auto'
+alias ll='ls -alF'
+alias la='ls -A'
+alias l='ls -CF'
+alias vim='nvim'
+
+ex() {
+  if [ -f "$1" ]; then
+    case "$1" in
+      *.tar.bz2) tar xjf "$1" ;;
+      *.tar.gz) tar xzf "$1" ;;
+      *.bz2) bunzip2 "$1" ;;
+      *.rar) unrar x "$1" ;;
+      *.gz) gunzip "$1" ;;
+      *.tar) tar xf "$1" ;;
+      *.tbz2) tar xjf "$1" ;;
+      *.tgz) tar xzf "$1" ;;
+      *.zip) unzip "$1" ;;
+      *.Z) uncompress "$1" ;;
+      *.7z) 7z x "$1" ;;
+      *.deb) ar x "$1" ;;
+      *.tar.xz) tar xf "$1" ;;
+      *.tar.zst) unzstd "$1" ;;
+      *) echo "'$1' cannot be extracted via ex()" ;;
+    esac
+  else
+    echo "'$1' is not a valid file"
+  fi
+}
+
+# nvim + claude + terminal layout
+nic() {
+  local session_name="${1:-$(basename "$PWD")}"
+
+  if [ -n "${TMUX:-}" ]; then
+    tmux kill-pane -a
+    top_left=$(tmux display-message -p '#{pane_id}')
+    tmux split-window -v -l 20% -P -F '#{pane_id}' -t "$top_left" >/dev/null
+    top_right=$(tmux split-window -h -l 30% -P -F '#{pane_id}' -t "$top_left")
+    tmux send-keys -t "$top_left" "nvim" C-m
+    tmux send-keys -t "$top_right" "claude" C-m
+    tmux select-pane -t "$top_left"
+    return
+  fi
+
+  if tmux has-session -t "$session_name" 2>/dev/null; then
+    tmux attach-session -t "$session_name"
+    return
+  fi
+
+  tmux new-session -d -s "$session_name" -c "$PWD"
+  tmux split-window -v -t "$session_name" -l 20%
+  tmux select-pane -t "$session_name":1.1
+  tmux split-window -h -t "$session_name":1.1 -l 30%
+  tmux send-keys -t "$session_name":1.1 "nvim" C-m
+  tmux send-keys -t "$session_name":1.2 "claude" C-m
+  tmux select-pane -t "$session_name":1.1
+  tmux attach-session -t "$session_name"
+}
+
+if command -v starship >/dev/null 2>&1; then
+  eval "$(starship init bash)"
+fi
