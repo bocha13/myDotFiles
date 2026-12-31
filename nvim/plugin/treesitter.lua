@@ -18,6 +18,16 @@ vim.api.nvim_create_autocmd('PackChanged', {
   end
 })
 
+-- Register the blood parser, which nvim-treesitter doesn't know about (must be before TS.install)
+vim.api.nvim_create_autocmd("User", {
+  pattern = "TSUpdate",
+  callback = function()
+    require("nvim-treesitter.parsers").blood = {
+      install_info = { url = "https://github.com/anomalyco/tree-sitter-blood" },
+    }
+  end,
+})
+
 -- Enable highlighting
 vim.api.nvim_create_autocmd("FileType", {
   callback = function(args)
@@ -33,6 +43,7 @@ vim.api.nvim_create_autocmd("FileType", {
 TS.install({
   "astro",
   "bash",
+  "blood",
   "css",
   "go",
   "html",

@@ -5,9 +5,43 @@ local surround = require("mini.surround")
 local indentscope = require("mini.indentscope")
 local pairs = require("mini.pairs")
 local tabline = require("mini.tabline")
+local statusline = require("mini.statusline")
 
 pairs.setup({})
 bufremove.setup({})
+statusline.setup({
+  content = {
+    active = function()
+      local filename = vim.fn.expand('%:t')
+      local location = '%l:%c %p%%'
+      local mode, mode_hl = MiniStatusline.section_mode({ trunc_width = 120 })
+      mode = mode:upper()
+      local git = MiniStatusline.section_git({ trunc_width = 40, icon = '' })
+      local diagnostics = MiniStatusline.section_diagnostics({ trunc_width = 75, icon = '' })
+
+      if git ~= '' then
+        git = '[' .. git .. ' ]'
+      end
+
+      return MiniStatusline.combine_groups({
+        { hl = mode_hl,                 strings = { mode } },
+        { hl = 'MiniStatuslineDevinfo', strings = { git } },
+        '%<',
+        { hl = 'MiniStatuslineFilename', strings = { filename } },
+        '%=',
+        { hl = 'MiniStatuslineDevinfo',  strings = { diagnostics } },
+        { hl = mode_hl,                  strings = { location } },
+      })
+    end,
+
+    inactive = function()
+      return MiniStatusline.combine_groups({
+        { hl = 'MiniStatuslineInactive', strings = { '%f' } },
+      })
+    end,
+  },
+  use_icons = false,
+})
 tabline.setup({
   show_icons = false,
   format = function(buf_id, label)
@@ -32,7 +66,6 @@ indentscope.setup({
   symbol = "│",
   options = { try_as_border = true },
 })
-
 local base16 = require("mini.base16")
 local hi = function(name, opts) vim.api.nvim_set_hl(0, name, opts) end
 
@@ -425,6 +458,10 @@ local function apply_theme(variant)
   hi("MiniTablineHidden", { fg = p.overlay1, bg = p.crust, bold = true })
   hi("MiniTablineModifiedCurrent", { fg = p.teal, bg = p.surface1, bold = true })
   hi("MiniTablineModifiedHidden", { fg = p.teal, bg = p.crust, bold = true })
+
+  -- MiniStatusline
+  hi("MiniStatuslineDevinfo", { fg = p.text })
+  hi("MiniStatuslineFilename", { fg = p.text, bg = p.mantle })
 
   -- Sync lualine theme with the active palette
   if _G.LualineApplyPalette then

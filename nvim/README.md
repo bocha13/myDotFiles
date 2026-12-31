@@ -17,7 +17,7 @@ Plugins are installed with Neovim's built-in `vim.pack`.
 - [indent-blankline.nvim](https://github.com/lukas-reineke/indent-blankline.nvim): indent guides
 - [lualine.nvim](https://github.com/nvim-lualine/lualine.nvim): status line
 - [mason.nvim](https://github.com/mason-org/mason.nvim): language server installer
-- [mini.nvim](https://github.com/nvim-mini/mini.nvim): base16 colorscheme, tabline, pairs, surround, buffer delete
+- [mini.nvim](https://github.com/nvim-mini/mini.nvim): base16 colorscheme, tabline, current indent highlight, pairs, surround, buffer delete
 - [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter): parser installer and highlighting
 - [oil.nvim](https://github.com/stevearc/oil.nvim): file explorer
 - [telescope.nvim](https://github.com/nvim-telescope/telescope.nvim): fuzzy finder

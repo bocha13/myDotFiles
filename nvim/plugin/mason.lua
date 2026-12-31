@@ -1,7 +1,16 @@
 vim.pack.add({
   "https://github.com/mason-org/mason.nvim",
-  "https://github.com/williamboman/mason-lspconfig.nvim"
+  "https://github.com/williamboman/mason-lspconfig.nvim",
+  {
+    src = "https://github.com/anomalyco/blood",
+    name = "blood",
+  }
 })
+
+-- vim.pack has no `rtp` option (that's lazy.nvim), so add the plugin's subdirectory by hand.
+-- ftdetect/ has already been sourced by now, so register the filetype here too.
+vim.opt.runtimepath:append(vim.pack.get({ "blood" })[1].path .. "/editors/nvim")
+vim.filetype.add({ extension = { blood = "blood" } })
 
 local diagnostics_list = require("utils").diagnostics_list
 
@@ -16,7 +25,7 @@ local servers = {
   "prismals",
   "jsonls",
   "lua_ls",
-  "vtsls",
+  "vtsls"
 }
 
 require("mason").setup({
@@ -143,3 +152,6 @@ vim.lsp.config("lua_ls", {
 for _, server in ipairs(servers) do
   vim.lsp.enable(server)
 end
+
+-- Not in `servers`: blood ships with its own toolchain, not through mason
+vim.lsp.enable("blood")
